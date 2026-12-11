@@ -239,7 +239,7 @@ language = "ja"
 model = "gpt-transcribe"  # whisper-1 は 2027-02-26 に使えなくなります
 
 [ai]
-engine = "claude"  # "claude" | "ollama" | "chatgpt"
+engine = "claude"  # "claude" | "ollama" | "chatgpt" | "acp"
 
 [ai.claude]
 api_key_env = "ANTHROPIC_API_KEY"
@@ -292,6 +292,36 @@ base_url = "https://llm-gateway.example.com"  # → https://llm-gateway.example.
 
 キーを平文で送らないよう、`https` だけを受け付けます（`http` は localhost のみ）。
 
+### Claude Code / Codex で整形する（ACP）
+
+`engine = "acp"` にすると、Claude Code や Codex を [Agent Client Protocol](https://agentclientprotocol.com/)（ACP）で呼び出して整形します。それぞれのアカウントでログインして使うので、API キーは要りません。あらかじめ ACP のアダプタを入れ、エージェント本体に一度ログインしておきます。
+
+```bash
+npm install -g @agentclientprotocol/claude-agent-acp  # Claude Code（ログインは `claude`）
+npm install -g @agentclientprotocol/codex-acp         # Codex（ログインは `codex login`）
+```
+
+```toml
+[ai]
+engine = "acp"
+
+[ai.acp]
+command = "claude-agent-acp"  # Codex なら "codex-acp"
+# args = []                   # エージェントに渡す引数
+# model = "claude-haiku-4-5"  # Claude Code に使わせるモデル（Codex では args や自身の設定で指定）
+# timeout_secs = 60           # 1 回の整形の制限時間
+# inherit_api_keys = false    # true で ANTHROPIC_API_KEY などをエージェントに渡す
+```
+
+設定画面では `AI` の `Claude Code / Codex (ACP)` を選び、`Agent command` にコマンド名を書きます。
+
+- エージェントは koe の起動時に立ち上げて常駐させ、次の発話用のセッションを先に開いておきます。整形のたびに新しいセッションを使うので、前の発話の内容は次に持ち越しません。
+- エージェントにはツールを一切使わせません。ファイル操作とターミナルを提供せず、Claude Code には組み込みツールと `~/.claude` などの設定（フック、プラグイン、CLAUDE.md）を読み込ませず、許可の求めはすべて拒否します。
+- API を直接呼ぶ場合より、1 回あたりの待ち時間が長くなります。エージェントが起動していない、ログインしていない、制限時間内に答えない、といったときは、辞書適用済みの文字起こしをそのまま入力します。
+- Claude Code は `ANTHROPIC_API_KEY` と `ANTHROPIC_AUTH_TOKEN` をサブスクリプションより優先し、そちらに課金します。そのため koe はこの 2 つをエージェントに渡しません（`CLAUDE_CODE_OAUTH_TOKEN` は渡します）。API キーで動かしたいときは `[ai.acp]` に `inherit_api_keys = true` を書きます。`claude` の `/login` で Console アカウントのキーを作ってログインしている場合は、そのキーに課金されます。
+- Codex は、koe から使う限り `OPENAI_API_KEY` や `CODEX_API_KEY` を使わず、`codex login` で保存したログインで動きます。今のログインは `codex login status` で確認できます。
+- 学習ツールは使えないため、ACP では用語の自動学習は行いません。メモの統合は行います。
+
 ## 用語辞書
 
 `dictionaries/default.toml`:
@@ -326,6 +356,7 @@ AI の整形に Claude を使っていると、Koe は覚えておく価値の�
 | **OpenAI API + Ollama** | 音声と、学習した用語の一覧（OpenAI へ、文字起こしのため） | ウィンドウ情報、整形 |
 | **whisper.cpp + Claude API** | 認識結果、用語辞書の内容、学習メモの内容（Anthropic へ）。X11 ではアクティブウィンドウのタイトル・アプリ名も送ります | 音声 |
 | **OpenAI API + Claude API** | 音声と、学習した用語の一覧（OpenAI へ）。認識結果、用語辞書の内容、学習メモの内容、X11 ではウィンドウ情報（Anthropic へ） | — |
+| **whisper.cpp + Claude Code / Codex（ACP）** | 認識結果、用語辞書の内容、学習メモの内容。X11 ではウィンドウ情報も（エージェントを通じて Anthropic または OpenAI へ） | 音声 |
 
 ChatGPT の接続はアカウント・ワークスペースごとに GNOME Keyring に保存されます。切断は `AI` の `Disconnect` から行えます。利用枠に達したときは、使用量を確認してから `Resume formatting` で再開できます。整形を完了できない場合、Koe は辞書適用済みの文字起こしを貼り付けます。 [ChatGPT の使用量設定](https://chatgpt.com/settings/usage)
 
