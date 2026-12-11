@@ -390,6 +390,7 @@ command = "claude-agent-acp"  # or "codex-acp"
 # args = []                   # arguments for the agent
 # model = "claude-haiku-4-5"  # model for Claude Code (Codex takes it from args or its own settings)
 # timeout_secs = 60           # limit for one request
+# inherit_api_keys = false    # true passes ANTHROPIC_API_KEY and similar to the agent
 ```
 
 In the settings window, choose `Claude Code / Codex (ACP)` under `AI` and enter the command under `Agent command`.
@@ -397,7 +398,8 @@ In the settings window, choose `Claude Code / Codex (ACP)` under `AI` and enter 
 - Koe starts the agent at launch, keeps it running and opens the next session ahead of time. Every request uses a new session, so nothing carries over between dictations.
 - The agent gets no tools: Koe offers no file or terminal methods, asks Claude Code for no built-in tools and none of its settings (hooks, plugins, CLAUDE.md), and refuses every permission request.
 - Each request takes longer than a direct API call. If the agent is not running, not signed in or too slow, Koe types the dictionary-corrected transcript instead.
-- If `ANTHROPIC_API_KEY` or similar is set in the environment, the agent may use it.
+- Claude Code ranks `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` above the subscription and bills them instead, so Koe does not pass these two to the agent (`CLAUDE_CODE_OAUTH_TOKEN` is passed). To run on an API key, set `inherit_api_keys = true` under `[ai.acp]`. If `claude` is signed in through `/login` with a Console account key, that key is billed.
+- Used through Koe, Codex reads neither `OPENAI_API_KEY` nor `CODEX_API_KEY` and runs on the login saved by `codex login`. Check it with `codex login status`.
 - Learning tools are not available, so ACP does not learn new terms automatically. Memory consolidation still runs.
 
 ## Dictionary File

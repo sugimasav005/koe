@@ -310,6 +310,7 @@ command = "claude-agent-acp"  # Codex なら "codex-acp"
 # args = []                   # エージェントに渡す引数
 # model = "claude-haiku-4-5"  # Claude Code に使わせるモデル（Codex では args や自身の設定で指定）
 # timeout_secs = 60           # 1 回の整形の制限時間
+# inherit_api_keys = false    # true で ANTHROPIC_API_KEY などをエージェントに渡す
 ```
 
 設定画面では `AI` の `Claude Code / Codex (ACP)` を選び、`Agent command` にコマンド名を書きます。
@@ -317,7 +318,8 @@ command = "claude-agent-acp"  # Codex なら "codex-acp"
 - エージェントは koe の起動時に立ち上げて常駐させ、次の発話用のセッションを先に開いておきます。整形のたびに新しいセッションを使うので、前の発話の内容は次に持ち越しません。
 - エージェントにはツールを一切使わせません。ファイル操作とターミナルを提供せず、Claude Code には組み込みツールと `~/.claude` などの設定（フック、プラグイン、CLAUDE.md）を読み込ませず、許可の求めはすべて拒否します。
 - API を直接呼ぶ場合より、1 回あたりの待ち時間が長くなります。エージェントが起動していない、ログインしていない、制限時間内に答えない、といったときは、辞書適用済みの文字起こしをそのまま入力します。
-- 環境変数に `ANTHROPIC_API_KEY` などがあると、エージェントがそちらを使うことがあります。
+- Claude Code は `ANTHROPIC_API_KEY` と `ANTHROPIC_AUTH_TOKEN` をサブスクリプションより優先し、そちらに課金します。そのため koe はこの 2 つをエージェントに渡しません（`CLAUDE_CODE_OAUTH_TOKEN` は渡します）。API キーで動かしたいときは `[ai.acp]` に `inherit_api_keys = true` を書きます。`claude` の `/login` で Console アカウントのキーを作ってログインしている場合は、そのキーに課金されます。
+- Codex は、koe から使う限り `OPENAI_API_KEY` や `CODEX_API_KEY` を使わず、`codex login` で保存したログインで動きます。今のログインは `codex login status` で確認できます。
 - 学習ツールは使えないため、ACP では用語の自動学習は行いません。メモの統合は行います。
 
 ## 用語辞書

@@ -1084,6 +1084,7 @@ mod base_url_save_tests {
             args: vec!["--verbose".into()],
             model: Some("claude-haiku-4-5".into()),
             timeout_secs: 20,
+            inherit_api_keys: true,
         });
         let merged = preserve_unexposed_config(edited, existing);
         assert_eq!(merged.ai.engine, AiEngine::Acp);
@@ -1094,6 +1095,7 @@ mod base_url_save_tests {
                 args: vec!["--verbose".into()],
                 model: Some("claude-haiku-4-5".into()),
                 timeout_secs: 20,
+                inherit_api_keys: true,
             }
         );
     }

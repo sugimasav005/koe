@@ -270,6 +270,11 @@ pub struct AcpConfig {
     /// Limit for one request, including starting the agent when needed.
     #[serde(default = "default_acp_timeout_secs")]
     pub timeout_secs: u64,
+    /// Pass `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` on to the agent.
+    /// Off by default: Claude Code bills such a key instead of the signed-in
+    /// subscription.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inherit_api_keys: bool,
 }
 
 impl Default for AcpConfig {
@@ -279,6 +284,7 @@ impl Default for AcpConfig {
             args: Vec::new(),
             model: None,
             timeout_secs: default_acp_timeout_secs(),
+            inherit_api_keys: false,
         }
     }
 }
@@ -1211,6 +1217,7 @@ args = ["-c", "model=gpt-5"]
         assert_eq!(acp.args, ["-c", "model=gpt-5"]);
         assert_eq!(acp.model, None);
         assert_eq!(acp.timeout_secs, 60);
+        assert!(!acp.inherit_api_keys);
 
         let ai: AiConfig = toml::from_str("engine = \"acp\"\n[acp]\n").unwrap();
         assert_eq!(ai.acp.unwrap(), AcpConfig::default());

@@ -39,6 +39,11 @@ const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 /// An agent that cannot close sessions is restarted after this many, so the
 /// sessions it keeps do not pile up.
 const SESSIONS_PER_AGENT_WITHOUT_CLOSE: u32 = 32;
+/// Credentials Claude Code ranks above the signed-in subscription, so the
+/// agent would bill them instead. `CLAUDE_CODE_OAUTH_TOKEN` (a subscription
+/// token from `claude setup-token`) is left alone. Codex reads no API key from
+/// its environment unless a client asks it to, which koe never does.
+const API_KEY_ENV_VARS: &[&str] = &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
 const METHOD_NOT_FOUND: i64 = -32601;
 const AUTH_REQUIRED: i64 = -32000;
 
@@ -442,11 +447,20 @@ fn workspace() -> Result<String> {
         .map_err(|_| anyhow!("the ACP working directory is not valid UTF-8"))
 }
 
+fn agent_command(config: &AcpConfig, cwd: &str) -> Command {
+    let mut command = Command::new(&config.command);
+    command.args(&config.args).current_dir(cwd);
+    if !config.inherit_api_keys {
+        for name in API_KEY_ENV_VARS {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
 async fn launch(config: &AcpConfig, max_text_bytes: usize) -> Result<ProcessAgent> {
     let cwd = workspace()?;
-    let mut child = Command::new(&config.command)
-        .args(&config.args)
-        .current_dir(&cwd)
+    let mut child = agent_command(config, &cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -906,7 +920,27 @@ cat >/dev/null
             args: vec!["-c".into(), script],
             model: None,
             timeout_secs: 2,
+            inherit_api_keys: false,
         }
+    }
+
+    #[test]
+    fn api_keys_are_kept_from_the_agent_unless_inherited() {
+        let removed = |config: &AcpConfig| -> Vec<String> {
+            agent_command(config, "/")
+                .as_std()
+                .get_envs()
+                .filter(|(_, value)| value.is_none())
+                .map(|(name, _)| name.to_string_lossy().into_owned())
+                .collect()
+        };
+        let mut config = AcpConfig::default();
+        assert_eq!(
+            removed(&config),
+            ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]
+        );
+        config.inherit_api_keys = true;
+        assert!(removed(&config).is_empty());
     }
 
     #[tokio::test]
