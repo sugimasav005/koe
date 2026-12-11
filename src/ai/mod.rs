@@ -1,3 +1,4 @@
+pub mod acp;
 pub mod chatgpt;
 pub mod claude;
 pub mod ollama;
@@ -50,26 +51,29 @@ pub trait TextProcessor: Send + Sync {
         -> Result<Option<ConsolidationResult>>;
 }
 
-/// Build the system prompt for AI post-processing.
-pub fn build_system_prompt(
+/// Instructions shared by every post-processing engine.
+pub(crate) const POST_PROCESSOR_RULES: &str =
+    "You are a voice input post-processor. Your job is to clean up and format speech-to-text output.\n\n\
+     Rules:\n\
+     - Fix obvious speech recognition errors\n\
+     - Apply proper punctuation and formatting\n\
+     - Preserve the speaker's intent and meaning\n\
+     - If the context suggests code or technical content, format appropriately\n\
+     - Apply any term corrections from the dictionary\n\
+     - Output ONLY the corrected text, no explanations\n";
+
+/// The window, dictionary and memory sections of a post-processing prompt.
+/// Empty sections are left out, so the result may be empty.
+pub(crate) fn build_context_sections(
     context: &WindowContext,
     dictionary: &Dictionary,
     memory_context: &str,
 ) -> String {
-    let mut prompt = String::from(
-        "You are a voice input post-processor. Your job is to clean up and format speech-to-text output.\n\n\
-         Rules:\n\
-         - Fix obvious speech recognition errors\n\
-         - Apply proper punctuation and formatting\n\
-         - Preserve the speaker's intent and meaning\n\
-         - If the context suggests code or technical content, format appropriately\n\
-         - Apply any term corrections from the dictionary\n\
-         - Output ONLY the corrected text, no explanations\n",
-    );
+    let mut sections = String::new();
 
     // Add window context
     if !context.window_title.is_empty() || !context.app_name.is_empty() {
-        prompt.push_str(&format!(
+        sections.push_str(&format!(
             "\nCurrent context:\n  Window: {}\n  Application: {}\n",
             context.window_title, context.app_name
         ));
@@ -78,16 +82,28 @@ pub fn build_system_prompt(
     // Add dictionary info
     let dict_info = dictionary.format_for_prompt();
     if !dict_info.is_empty() {
-        prompt.push_str(&format!("\nDictionary:\n{}\n", dict_info));
+        sections.push_str(&format!("\nDictionary:\n{}\n", dict_info));
     }
 
     // Add memory context
     if !memory_context.is_empty() {
-        prompt.push_str(&format!(
+        sections.push_str(&format!(
             "\nLearned context from previous interactions:\n{}\n",
             memory_context
         ));
     }
+
+    sections
+}
+
+/// Build the system prompt for AI post-processing.
+pub fn build_system_prompt(
+    context: &WindowContext,
+    dictionary: &Dictionary,
+    memory_context: &str,
+) -> String {
+    let mut prompt = String::from(POST_PROCESSOR_RULES);
+    prompt.push_str(&build_context_sections(context, dictionary, memory_context));
 
     // Add learning instructions
     prompt.push_str(
@@ -127,6 +143,13 @@ pub fn create_processor(
     max_response_bytes: usize,
 ) -> Result<Box<dyn TextProcessor>> {
     match config.engine {
+        AiEngine::Acp => {
+            let acp_config = config.acp.clone().unwrap_or_default();
+            Ok(Box::new(acp::AcpProcessor::new(
+                acp_config,
+                max_response_bytes,
+            )?))
+        }
         AiEngine::Chatgpt => Ok(Box::new(chatgpt::ChatGptProcessor::new(max_response_bytes))),
         AiEngine::Claude => {
             let claude_config = config

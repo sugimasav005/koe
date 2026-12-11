@@ -226,6 +226,9 @@ pub struct AiConfig {
     pub context_enabled: bool,
     pub claude: Option<ClaudeConfig>,
     pub ollama: Option<OllamaConfig>,
+    /// An ACP agent (Claude Code, Codex, ...) used when `engine = "acp"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acp: Option<AcpConfig>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
@@ -234,6 +237,8 @@ pub enum AiEngine {
     Claude,
     Ollama,
     Chatgpt,
+    /// A coding agent spoken to over the Agent Client Protocol.
+    Acp,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -246,6 +251,36 @@ pub struct ClaudeConfig {
     /// gateway. `/v1/messages` is appended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
+}
+
+/// An agent launched as a subprocess and spoken to over the Agent Client
+/// Protocol (JSON-RPC on stdio), so it signs in with its own account instead
+/// of an API key.
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct AcpConfig {
+    /// Agent command, e.g. `claude-agent-acp` (Claude Code) or `codex-acp`.
+    #[serde(default = "default_acp_command")]
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Model to ask the agent for. Claude Code takes it per session; other
+    /// agents ignore it and take their model from `args` or their own settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Limit for one request, including starting the agent when needed.
+    #[serde(default = "default_acp_timeout_secs")]
+    pub timeout_secs: u64,
+}
+
+impl Default for AcpConfig {
+    fn default() -> Self {
+        Self {
+            command: default_acp_command(),
+            args: Vec::new(),
+            model: None,
+            timeout_secs: default_acp_timeout_secs(),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -414,6 +449,12 @@ fn default_openai_key_env() -> String {
 }
 fn default_anthropic_key_env() -> String {
     "ANTHROPIC_API_KEY".to_string()
+}
+fn default_acp_command() -> String {
+    "claude-agent-acp".to_string()
+}
+fn default_acp_timeout_secs() -> u64 {
+    60
 }
 fn default_claude_model() -> String {
     "claude-sonnet-5-5".to_string()
@@ -746,6 +787,7 @@ mod tests {
                     base_url: None,
                 }),
                 ollama: None,
+                acp: None,
             },
             hotkey: HotkeyConfig {
                 mode: HotkeyMode::PushToTalk,
@@ -1149,5 +1191,28 @@ api_key_env = "ANTHROPIC_API_KEY"
             result.err()
         );
         assert!(!result.unwrap().is_empty());
+    }
+
+    #[test]
+    fn acp_engine_parses_with_defaults_and_options() {
+        let ai: AiConfig = toml::from_str(
+            r#"
+engine = "acp"
+
+[acp]
+command = "codex-acp"
+args = ["-c", "model=gpt-5"]
+"#,
+        )
+        .unwrap();
+        assert_eq!(ai.engine, AiEngine::Acp);
+        let acp = ai.acp.unwrap();
+        assert_eq!(acp.command, "codex-acp");
+        assert_eq!(acp.args, ["-c", "model=gpt-5"]);
+        assert_eq!(acp.model, None);
+        assert_eq!(acp.timeout_secs, 60);
+
+        let ai: AiConfig = toml::from_str("engine = \"acp\"\n[acp]\n").unwrap();
+        assert_eq!(ai.acp.unwrap(), AcpConfig::default());
     }
 }

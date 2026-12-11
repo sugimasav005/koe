@@ -326,7 +326,7 @@ language = "ja"
 model = "gpt-transcribe"  # whisper-1 stops working on 2027-02-26
 
 [ai]
-engine = "claude"  # "claude" | "ollama" | "chatgpt"
+engine = "claude"  # "claude" | "ollama" | "chatgpt" | "acp"
 
 [ai.claude]
 api_key_env = "ANTHROPIC_API_KEY"
@@ -371,6 +371,34 @@ base_url = "https://llm-gateway.example.com"  # → https://llm-gateway.example.
 ```
 
 Only `https` is accepted, so the key is never sent in plain text (`http` is allowed for localhost only).
+
+### Claude Code / Codex through ACP
+
+With `engine = "acp"`, Koe formats text with Claude Code or Codex over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP). The agent uses its own sign-in, so no API key is needed. Install an ACP adapter and sign in to the agent once:
+
+```bash
+npm install -g @agentclientprotocol/claude-agent-acp  # Claude Code (sign in with `claude`)
+npm install -g @agentclientprotocol/codex-acp         # Codex (sign in with `codex login`)
+```
+
+```toml
+[ai]
+engine = "acp"
+
+[ai.acp]
+command = "claude-agent-acp"  # or "codex-acp"
+# args = []                   # arguments for the agent
+# model = "claude-haiku-4-5"  # model for Claude Code (Codex takes it from args or its own settings)
+# timeout_secs = 60           # limit for one request
+```
+
+In the settings window, choose `Claude Code / Codex (ACP)` under `AI` and enter the command under `Agent command`.
+
+- Koe starts the agent at launch, keeps it running and opens the next session ahead of time. Every request uses a new session, so nothing carries over between dictations.
+- The agent gets no tools: Koe offers no file or terminal methods, asks Claude Code for no built-in tools and none of its settings (hooks, plugins, CLAUDE.md), and refuses every permission request.
+- Each request takes longer than a direct API call. If the agent is not running, not signed in or too slow, Koe types the dictionary-corrected transcript instead.
+- If `ANTHROPIC_API_KEY` or similar is set in the environment, the agent may use it.
+- Learning tools are not available, so ACP does not learn new terms automatically. Memory consolidation still runs.
 
 ## Dictionary File
 

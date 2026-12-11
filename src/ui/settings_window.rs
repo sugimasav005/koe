@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::config::{
-    AiConfig, AiEngine, ClaudeConfig, Config, DictionaryConfig, HotkeyConfig, HotkeyMode,
-    InputConfig, OllamaConfig, OpenAiApiConfig, RecognitionConfig, RecognitionEngine,
+    AcpConfig, AiConfig, AiEngine, ClaudeConfig, Config, DictionaryConfig, HotkeyConfig,
+    HotkeyMode, InputConfig, OllamaConfig, OpenAiApiConfig, RecognitionConfig, RecognitionEngine,
     WhisperLocalConfig,
 };
 
@@ -50,6 +50,7 @@ struct Widgets {
     ollama_host: libadwaita::EntryRow,
     ollama_model_combo: libadwaita::ComboRow,
     ollama_model_custom: libadwaita::EntryRow,
+    acp_command: libadwaita::EntryRow,
 }
 
 impl Widgets {
@@ -65,7 +66,8 @@ impl Widgets {
         let ai_engine = match self.ai_engine.selected() {
             0 => AiEngine::Claude,
             1 => AiEngine::Ollama,
-            _ => AiEngine::Chatgpt,
+            2 => AiEngine::Chatgpt,
+            _ => AiEngine::Acp,
         };
 
         Config {
@@ -103,6 +105,10 @@ impl Widgets {
                         &self.ollama_model_combo,
                         &self.ollama_model_custom,
                     ),
+                }),
+                acp: Some(AcpConfig {
+                    command: self.acp_command.text().trim().to_string(),
+                    ..AcpConfig::default()
                 }),
             },
             input: self.input_config.clone(),
@@ -142,6 +148,7 @@ pub fn build(app: &libadwaita::Application) {
         ollama_host,
         ollama_model_combo,
         ollama_model_custom,
+        acp_command,
     ) = build_ai_page(&config, &window);
     super::chatgpt_settings::install(&ai_page, &ai_engine, &rec_engine, &window);
 
@@ -175,6 +182,7 @@ pub fn build(app: &libadwaita::Application) {
         ollama_host,
         ollama_model_combo,
         ollama_model_custom,
+        acp_command,
     });
 
     // Save on window close
@@ -227,6 +235,13 @@ fn preserve_unexposed_config(mut config: Config, existing: Config) -> Config {
     config.feedback = existing.feedback;
     config.history = existing.history;
     config.ai.context_enabled = existing.ai.context_enabled;
+    // Only the ACP agent command has a widget; keep its arguments, model and timeout.
+    if let (Some(new), Some(old)) = (config.ai.acp.as_mut(), existing.ai.acp) {
+        *new = AcpConfig {
+            command: std::mem::take(&mut new.command),
+            ..old
+        };
+    }
     config.limits = existing.limits;
     // The model is not exposed in the UI; keep the configured one.
     if let (Some(new), Some(old)) = (
@@ -279,6 +294,7 @@ fn default_config() -> Config {
                 host: "http://localhost:11434".to_string(),
                 model: "qwen2.5:14b".to_string(),
             }),
+            acp: None,
         },
         hotkey: HotkeyConfig {
             mode: HotkeyMode::PushToTalk,
@@ -485,6 +501,7 @@ fn build_recognition_page(
 
 // ─── AI Settings Page ───────────────────────────────────────────────────────
 
+#[allow(clippy::type_complexity)] // one handle per widget the save path reads
 fn build_ai_page(
     config: &Config,
     window: &libadwaita::PreferencesWindow,
@@ -497,6 +514,7 @@ fn build_ai_page(
     libadwaita::EntryRow,
     libadwaita::ComboRow,
     libadwaita::EntryRow,
+    libadwaita::EntryRow,
 ) {
     let page = libadwaita::PreferencesPage::builder()
         .title("AI")
@@ -508,12 +526,14 @@ fn build_ai_page(
         .build();
 
     let engine_row = libadwaita::ComboRow::builder().title("Engine").build();
-    let engine_list = gtk4::StringList::new(&["Claude", "Ollama", "ChatGPT"]);
+    let engine_list =
+        gtk4::StringList::new(&["Claude", "Ollama", "ChatGPT", "Claude Code / Codex (ACP)"]);
     engine_row.set_model(Some(&engine_list));
     let current_engine = match config.ai.engine {
         AiEngine::Claude => 0,
         AiEngine::Ollama => 1,
         AiEngine::Chatgpt => 2,
+        AiEngine::Acp => 3,
     };
     engine_row.set_selected(current_engine);
     engine_group.add(&engine_row);
@@ -760,12 +780,33 @@ fn build_ai_page(
     ollama_group.add(&test_ollama_row);
     page.add(&ollama_group);
 
+    // ── ACP agent settings ──
+
+    let acp_group = libadwaita::PreferencesGroup::builder()
+        .title("Claude Code / Codex (ACP)")
+        .description(
+            "Runs a coding agent through the Agent Client Protocol, signed in with its own \
+             account instead of an API key. Claude Code: claude-agent-acp \
+             (npm install -g @agentclientprotocol/claude-agent-acp). \
+             Codex: codex-acp (npm install -g @agentclientprotocol/codex-acp).",
+        )
+        .build();
+    let acp = config.ai.acp.clone().unwrap_or_default();
+    let acp_command_row = libadwaita::EntryRow::builder()
+        .title("Agent command")
+        .text(&acp.command)
+        .build();
+    acp_group.add(&acp_command_row);
+    page.add(&acp_group);
+
     // Toggle visibility
     let claude_group_clone = claude_group.clone();
     let ollama_group_clone = ollama_group.clone();
+    let acp_group_clone = acp_group.clone();
     let update_visibility = move |selected: u32| {
         claude_group_clone.set_visible(selected == 0);
         ollama_group_clone.set_visible(selected == 1);
+        acp_group_clone.set_visible(selected == 3);
     };
     update_visibility(current_engine);
 
@@ -782,6 +823,7 @@ fn build_ai_page(
         ollama_host_row,
         ollama_model_combo,
         ollama_model_custom,
+        acp_command_row,
     )
 }
 
@@ -1026,6 +1068,34 @@ mod base_url_save_tests {
         assert_eq!(merged.dictionaries.paths, ["custom-terms.toml"]);
         assert!(!merged.history.enabled);
         assert!(!merged.feedback.sound_enabled);
+    }
+
+    #[test]
+    fn saving_keeps_acp_settings_without_widgets() {
+        let mut edited = default_config();
+        edited.ai.engine = AiEngine::Acp;
+        edited.ai.acp = Some(AcpConfig {
+            command: "codex-acp".into(),
+            ..AcpConfig::default()
+        });
+        let mut existing = default_config();
+        existing.ai.acp = Some(AcpConfig {
+            command: "claude-agent-acp".into(),
+            args: vec!["--verbose".into()],
+            model: Some("claude-haiku-4-5".into()),
+            timeout_secs: 20,
+        });
+        let merged = preserve_unexposed_config(edited, existing);
+        assert_eq!(merged.ai.engine, AiEngine::Acp);
+        assert_eq!(
+            merged.ai.acp.unwrap(),
+            AcpConfig {
+                command: "codex-acp".into(),
+                args: vec!["--verbose".into()],
+                model: Some("claude-haiku-4-5".into()),
+                timeout_secs: 20,
+            }
+        );
     }
 
     #[test]

@@ -17,7 +17,7 @@ language = "ja"
 model = "gpt-transcribe"  # whisper-1 は 2027-02-26 に使えなくなる
 
 [ai]
-engine = "claude"  # "claude" | "ollama" | "chatgpt"
+engine = "claude"  # "claude" | "ollama" | "chatgpt" | "acp"
 context_enabled = true  # false にするとウィンドウタイトル・アプリ名を AI に送信しない
 
 [ai.claude]
