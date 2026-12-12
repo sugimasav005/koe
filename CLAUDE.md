@@ -35,7 +35,7 @@ cargo build --release  # リリースビルド
 
 - `src/daemon.rs` — メインイベントループ（Idle → Recording → Processing → Typing）
 - `src/recognition/` — 音声認識（Whisper local / OpenAI API）
-- `src/ai/` — AI 後処理（Claude / Ollama）
+- `src/ai/` — AI 後処理（Claude / Ollama / ChatGPT / ACP エージェント）
 - `src/memory/` — 自動学習メモリ（用語辞書 + コンテキスト）
 - `src/config.rs` — 設定管理（`~/.config/koe/config.toml`）
 - `src/ui/` — GTK4/libadwaita 設定 UI（`--features gui`）
